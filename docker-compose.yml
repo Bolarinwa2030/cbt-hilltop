@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hilltop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cbtapp
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hilltop -d cbtapp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./cbt-backend
+      target: build
+    env_file: ./cbt-backend/.env.production
+    command: npx prisma migrate deploy --config prisma7.config.ts
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ./cbt-backend
+    env_file: ./cbt-backend/.env.production
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:3200:3000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./cbt-frontend
+      args:
+        VITE_API_URL: /api/v1
+        VITE_USE_MOCK: "false"
+    ports:
+      - "127.0.0.1:3201:80"
+    restart: unless-stopped
+
+volumes:
+  dbdata:

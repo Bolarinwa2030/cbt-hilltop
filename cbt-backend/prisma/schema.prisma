@@ -1,0 +1,300 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum ExamStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                 String   @id @default(uuid())
+  email              String?  @unique
+  passwordHash       String
+  role               UserRole
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(true)
+  displayName        String?
+  // true while a student's password is still their (normalised) surname
+  passwordIsSurname  Boolean  @default(false)
+
+  student        Student?
+  teacher        Teacher?
+  revokedTokens  RevokedToken[]
+  approvedExams  Exam[]            @relation("ExamApprover")
+  finalizedExams Exam[]            @relation("ExamFinalizer")
+  adjustments    ScoreAdjustment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Student {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  admissionNumber String @unique
+  surname         String
+  firstName       String
+  gender          Gender
+
+  parentName  String? @map("guardianName")
+  parentPhone String? @map("guardianPhone")
+
+  attempts Attempt[]
+
+  classId String
+  class   Class  @relation(fields: [classId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Class {
+  id         String     @id @default(uuid())
+  name String @unique
+
+  students      Student[]
+  classSubjects ClassSubject[]
+  exams         Exam[]
+  questions     Question[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ClassSubject {
+  id String @id @default(uuid())
+
+  classId   String
+  subjectId String
+  teacherId String
+
+  class   Class   @relation(fields: [classId], references: [id])
+  subject Subject @relation(fields: [subjectId], references: [id])
+  teacher Teacher @relation(fields: [teacherId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([classId, subjectId])
+}
+
+model Subject {
+  id   String @id @default(uuid())
+  name String @unique
+  code String @unique
+
+  classes   ClassSubject[]
+  exams     Exam[]
+  questions Question[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Teacher {
+  id     String @id @default(uuid())
+  userId String @unique
+
+  user User @relation(fields: [userId], references: [id])
+
+  fullName String
+
+  classSubjects ClassSubject[]
+  exams         Exam[]
+  questions     Question[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RevokedToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  jti       String   @unique
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+}
+
+model Exam {
+  id String @id @default(uuid())
+
+  title        String
+  instructions String?
+
+  subjectId String
+  subject   Subject @relation(fields: [subjectId], references: [id])
+  classId   String
+  class     Class   @relation(fields: [classId], references: [id])
+
+  createdById String
+  createdBy   Teacher @relation(fields: [createdById], references: [id])
+
+  status           ExamStatus @default(DRAFT)
+  rejectionComment String?
+
+  durationMinutes Int
+  startsAt        DateTime
+  endsAt          DateTime
+
+  marksPerQuestion Int
+  passMark         Int
+  shuffleQuestions Boolean @default(false)
+  shuffleOptions   Boolean @default(false)
+
+  questions ExamQuestion[]
+  attempts  Attempt[]
+
+  finalizedAt   DateTime?
+  finalizedById String?
+  finalizedBy   User?     @relation("ExamFinalizer", fields: [finalizedById], references: [id])
+
+  approvedById String?
+  approvedBy   User?     @relation("ExamApprover", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdById, status])
+  @@index([status])
+  @@index([subjectId, classId])
+}
+
+model ExamQuestion {
+  id String @id @default(uuid())
+
+  examId     String
+  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+
+  position Int
+
+  @@unique([examId, questionId])
+  @@unique([examId, position])
+}
+
+model Question {
+  id String @id @default(uuid())
+
+  subjectId String
+  subject   Subject @relation(fields: [subjectId], references: [id])
+  classId   String
+  class     Class   @relation(fields: [classId], references: [id])
+
+  createdById String
+  createdBy   Teacher @relation(fields: [createdById], references: [id])
+
+  text            String
+  options         Json // [{ id: "a", text: "..." }, { id: "b", text: "..." }]
+  correctOptionId String
+
+  examQuestions ExamQuestion[]
+  answers       AttemptAnswer[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdById, subjectId, classId])
+  @@index([subjectId, classId])
+}
+
+
+model LoginAttempt {
+  identifier  String    @id // lower-cased email or admission number
+  failedCount Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+model Setting {
+  id                         String  @id @default("school")
+  schoolName                 String  @default("Hilltop School")
+  motto                      String  @default("")
+  session                    String  @default("2026/2027")
+  term                       String  @default("First term")
+  requireStudentPasswordChange Boolean @default(false)
+}
+
+model Attempt {
+  id String @id @default(uuid())
+
+  examId String
+  exam   Exam   @relation(fields: [examId], references: [id])
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id])
+
+  startedAt   DateTime  @default(now())
+  endsAt      DateTime
+  submittedAt DateTime?
+
+  autoScore Int? // original machine score
+  score     Int? // counted score (differs from autoScore when adjusted)
+
+  leftWindowCount Int @default(0)
+
+  // [{ questionId, optionIds: string[] }] in the order this student sees them
+  layout Json
+
+  answers     AttemptAnswer[]
+  adjustments ScoreAdjustment[]
+
+  @@unique([examId, studentId])
+  @@index([examId])
+}
+
+model AttemptAnswer {
+  id String @id @default(uuid())
+
+  attemptId String
+  attempt   Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+
+  optionId String?
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([attemptId, questionId])
+}
+
+model ScoreAdjustment {
+  id String @id @default(uuid())
+
+  attemptId String
+  attempt   Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  fromScore Int
+  toScore   Int
+  reason    String
+
+  adjustedById String
+  adjustedBy   User     @relation(fields: [adjustedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([attemptId])
+}

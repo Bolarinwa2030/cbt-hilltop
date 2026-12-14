@@ -1,0 +1,65 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Hilltop navy */
+  --color-brand-50: #f0f5ff;
+  --color-brand-100: #e1eaff;
+  --color-brand-200: #c3d3f2;
+  --color-brand-600: #1d4580;
+  --color-brand-700: #12335f;
+  --color-brand-800: #0c2849;
+  --color-brand-900: #071d3a;
+
+  /* Hilltop pink */
+  --color-accent-50: #fdf0f7;
+  --color-accent-100: #fadcec;
+  --color-accent-500: #e04b9a;
+  --color-accent-600: #c63a85;
+  --color-accent-700: #a52c6c;
+
+  --color-canvas: #f5f7fb;
+  --color-line: #e2e8f0;
+  --color-ink: #14213d;
+  --color-muted: #5a667a;
+
+  --color-success-50: #ecfdf3;
+  --color-success-600: #027a48;
+  --color-warning-50: #fffaeb;
+  --color-warning-600: #b54708;
+  --color-danger-50: #fef3f2;
+  --color-danger-600: #c4281c;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+  /* Headings get focus after navigating. That's for assistive technology, so no ring is drawn. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
